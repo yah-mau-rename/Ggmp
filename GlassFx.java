@@ -16,18 +16,33 @@ public final class GlassFx {
         if (root == hooked) return;
         hooked = root;
         // diperiksa tiap frame, karena TabUi memasang ulang latar aslinya
-        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+        final ViewTreeObserver.OnPreDrawListener fx = new ViewTreeObserver.OnPreDrawListener() {
             public boolean onPreDraw() {
                 scan(root);
                 return true;
             }
-        });
+        };
+        // daftar ulang belakangan supaya jalan SESUDAH listener TabUi
+        for (int ms : new int[]{300, 1000, 2500, 5000})
+            root.postDelayed(new Runnable() {
+                public void run() {
+                    ViewTreeObserver o = root.getViewTreeObserver();
+                    o.removeOnPreDrawListener(fx);
+                    o.addOnPreDrawListener(fx);
+                    root.invalidate();
+                }
+            }, ms);
     }
+
+    private static Glass buttonGlass;
 
     static void scan(View v) {
         Drawable bg = v.getBackground();
         if (bg != null && bg.getClass().getName().equals("radial.TabUi$Trapezoid"))
-            v.setBackground(new Glass(v, true));
+            {
+            if (buttonGlass == null || buttonGlass.host != v) buttonGlass = new Glass(v, true);
+            v.setBackground(buttonGlass);
+        }
         if (v.getBackground() instanceof Glass && ((Glass) v.getBackground()).button)
             stickBottom(v);
         if (v instanceof LinearLayout && isRail((LinearLayout) v) && !(bg instanceof Glass))
@@ -62,24 +77,37 @@ public final class GlassFx {
     static void rail(final LinearLayout l) {
         final Glass glass = new Glass(l, false);
         l.setBackground(glass);
+        final View[] current = new View[1];
+        for (int i = 0; i < l.getChildCount(); i++)
+            l.getChildAt(i).setOnTouchListener(new View.OnTouchListener() {
+                public boolean onTouch(View v, MotionEvent e) {
+                    if (e.getAction() == MotionEvent.ACTION_UP) select(l, glass, current, v);
+                    return false; // klik asli tetap jalan
+                }
+            });
         l.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-            View last;
+            View fromTabUi;
             public boolean onPreDraw() {
                 View sel = null;
                 for (int i = 0; i < l.getChildCount(); i++) {
                     View c = l.getChildAt(i);
-                    Drawable b = c.getBackground();
-                    if (b != null) { sel = c; c.setBackground(null); } // lingkaran lama dari TabUi
+                    if (c.getBackground() != null) { sel = c; c.setBackground(null); }
                 }
-                if (sel != null && sel != last && sel.getHeight() > 0) {
-                    for (int i = 0; i < l.getChildCount(); i++) // ikon aktif gelap agar terlihat di putih
-                        ((ImageView) l.getChildAt(i)).setColorFilter(l.getChildAt(i) == sel ? 0xFF15507A : 0xFFFFFFFF);
-                    glass.moveTo(sel.getTop(), sel.getBottom(), last != null);
-                    last = sel;
+                if (sel != null && sel != fromTabUi && sel.getHeight() > 0) {
+                    fromTabUi = sel;
+                    select(l, glass, current, sel);
                 }
                 return true;
             }
         });
+    }
+
+    static void select(LinearLayout l, Glass glass, View[] current, View sel) {
+        if (current[0] == sel) return;
+        for (int i = 0; i < l.getChildCount(); i++) // ikon aktif gelap agar terlihat di putih
+            ((ImageView) l.getChildAt(i)).setColorFilter(l.getChildAt(i) == sel ? 0xFF15507A : 0xFFFFFFFF);
+        glass.moveTo(sel.getTop(), sel.getBottom(), current[0] != null);
+        current[0] = sel;
     }
 
     static final class Glass extends Drawable {
