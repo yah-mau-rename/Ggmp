@@ -96,6 +96,7 @@ public final class GlassFx {
                 q.lineTo(left ? in : 0, 0);
                 q.lineTo(left ? w : w - in, 0);
                 q.lineTo(left ? w - in : w, h);
+                p.setPathEffect(new CornerPathEffect(12 * d));
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(0xB3FFFFFF);
                 c.drawPath(q, p);
@@ -112,22 +113,97 @@ public final class GlassFx {
         return t;
     }
 
-    // buka pengaturan (ikon terbawah di tab kanan) lalu gulir ke Texture Grafis
-    static void openGrafis(Activity a) {
-        final ViewGroup content = (ViewGroup) a.findViewById(android.R.id.content);
-        for (int i = 0; i < content.getChildCount(); i++) {
-            View v = content.getChildAt(i);
-            if (v instanceof LinearLayout && isRail((LinearLayout) v)) {
-                LinearLayout l = (LinearLayout) v;
-                l.getChildAt(l.getChildCount() - 1).performClick();
-            }
-        }
-        content.postDelayed(new Runnable() {
+    private static View overlay;
+
+    // panel asli dipinjam dari pengaturan, jadi seekbar dan kode grafiknya tetap sama
+    static void openGrafis(final Activity a) {
+        if (overlay != null && overlay.getRootView() == a.getWindow().getDecorView()) return;
+        final View root = a.getWindow().getDecorView();
+        if (showPanel(a)) return;
+        // belum dibuat: buka pengaturan sebentar, lalu kembali ke tab utama
+        final LinearLayout l = findRail(a);
+        if (l == null) return;
+        l.getChildAt(l.getChildCount() - 1).performClick();
+        root.postDelayed(new Runnable() {
             public void run() {
-                View t = findText(content.getRootView(), "texture grafis");
-                if (t != null) t.requestRectangleOnScreen(new Rect(0, 0, t.getWidth(), content.getHeight() / 2), false);
+                boolean ok = showPanel(a);
+                l.getChildAt(0).performClick();
+                if (!ok) Toast.makeText(a, "Panel grafis tidak ditemukan", Toast.LENGTH_SHORT).show();
             }
-        }, 500);
+        }, 400);
+    }
+
+    static LinearLayout findRail(Activity a) {
+        ViewGroup c = (ViewGroup) a.findViewById(android.R.id.content);
+        for (int i = 0; i < c.getChildCount(); i++) {
+            View v = c.getChildAt(i);
+            if (v instanceof LinearLayout && isRail((LinearLayout) v)) return (LinearLayout) v;
+        }
+        return null;
+    }
+
+    static boolean showPanel(Activity a) {
+        View head = find(a.getWindow().getDecorView(), "texture grafis", false);
+        if (head == null) return false;
+        View sec = head;
+        while (find(sec, "smooth ", true) == null) {
+            if (!(sec.getParent() instanceof View)) return false;
+            sec = (View) sec.getParent();
+        }
+        final View panel = sec;
+        if (!(panel.getParent() instanceof ViewGroup)) return false;
+        final ViewGroup home = (ViewGroup) panel.getParent();
+        // daftar daur ulang tidak aman dipinjam isinya
+        if (home instanceof AdapterView || home.getClass().getName().contains("Recycler")) return false;
+        final int index = home.indexOfChild(panel);
+        final ViewGroup.LayoutParams old = panel.getLayoutParams();
+        final int visibility = panel.getVisibility();
+        float d = a.getResources().getDisplayMetrics().density;
+
+        final FrameLayout shade = new FrameLayout(a);
+        shade.setBackgroundColor(0x99000000);
+        ScrollView scroll = new ScrollView(a);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(0xD9206890);
+        g.setStroke((int) d, 0xCCFFFFFF);
+        g.setCornerRadius(20 * d);
+        scroll.setBackground(g);
+        scroll.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+        scroll.setClickable(true);
+        home.removeView(panel);
+        panel.setVisibility(View.VISIBLE);
+        scroll.addView(panel, new FrameLayout.LayoutParams(-1, -2));
+        {
+            android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+            shade.addView(scroll, new FrameLayout.LayoutParams(
+                    (int) (m.widthPixels * 0.8f), -2, Gravity.CENTER));
+        }
+        final ScrollView box = scroll;
+        shade.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { // ketuk di luar panel untuk menutup
+                box.removeView(panel);
+                panel.setVisibility(visibility);
+                home.addView(panel, Math.min(index, home.getChildCount()), old);
+                ((ViewGroup) shade.getParent()).removeView(shade);
+                overlay = null;
+            }
+        });
+        a.addContentView(shade, new FrameLayout.LayoutParams(-1, -1));
+        overlay = shade;
+        return true;
+    }
+
+    static View find(View v, String want, boolean prefix) {
+        if (v instanceof TextView) {
+            String x = ((TextView) v).getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (prefix ? x.startsWith(want) : x.equals(want)) return v;
+        }
+        if (v instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                View r = find(((ViewGroup) v).getChildAt(i), want, prefix);
+                if (r != null) return r;
+            }
+        return null;
     }
 
     static View findText(View v, String want) {
@@ -211,7 +287,7 @@ public final class GlassFx {
         float d = a.getResources().getDisplayMetrics().density;
         int[] t = pos(title);
         ImageView logo = findLogo(root, t);
-        moveTo(title, (root.getWidth() - title.getWidth()) / 2, t[1]);
+        moveTo(title, (root.getWidth() - title.getWidth()) / 2, (int) (4 * d));
         if (brand == null || brand.getContext() != a) {
             brand = new TextView(a);
             brand.setText("GGMP BY REXZZ");
