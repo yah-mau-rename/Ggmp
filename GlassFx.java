@@ -18,7 +18,10 @@ public final class GlassFx {
         // diperiksa tiap frame, karena TabUi memasang ulang latar aslinya
         final ViewTreeObserver.OnPreDrawListener fx = new ViewTreeObserver.OnPreDrawListener() {
             public boolean onPreDraw() {
+                status.clear();
                 scan(root);
+                header(a, root);
+                sync(a);
                 return true;
             }
         };
@@ -36,7 +39,129 @@ public final class GlassFx {
 
     private static Glass buttonGlass;
 
+    private static View addSource; // tombol asli "Tambahkan game"
+    private static TextView addProxy;
+
+    // salinan kecil "Tambah Game" di kanan tombol Mulai; kliknya diteruskan ke tombol asli
+    static void sync(Activity a) {
+        if (addSource == null || buttonGlass == null) return;
+        View start = buttonGlass.host;
+        if (addProxy == null || addProxy.getContext() != a) {
+            float d = a.getResources().getDisplayMetrics().density;
+            addProxy = new TextView(a);
+            addProxy.setText("+ Tambah Game");
+            addProxy.setTextColor(0xFF15507A);
+            addProxy.setTextSize(11);
+            addProxy.setTypeface(Typeface.DEFAULT_BOLD);
+            addProxy.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(0xB3FFFFFF);
+            g.setStroke((int) d, 0xFFFFFFFF);
+            g.setCornerRadius(20 * d);
+            addProxy.setBackground(g);
+            addProxy.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { addSource.performClick(); }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    (int) (112 * d), (int) (32 * d), Gravity.BOTTOM | Gravity.LEFT);
+            lp.bottomMargin = (int) (6 * d);
+            a.addContentView(addProxy, lp);
+        }
+        addSource.setVisibility(View.INVISIBLE);
+        int[] s = new int[2], c = new int[2];
+        start.getLocationInWindow(s);
+        a.findViewById(android.R.id.content).getLocationInWindow(c);
+        float d = a.getResources().getDisplayMetrics().density;
+        addProxy.setTranslationX(s[0] - c[0] + start.getWidth() + 6 * d);
+        addProxy.setVisibility(start.isShown() ? View.VISIBLE : View.GONE);
+    }
+
+    private static View title;
+    private static TextView brand;
+    private static final java.util.ArrayList<View> status = new java.util.ArrayList<View>();
+
+    // judul ke tengah, status mouse/keyboard ke bawah logo G, teks kecil di samping logo
+    static void header(Activity a, View root) {
+        if (title == null || title.getWidth() == 0 || title.getRootView() != root) return;
+        float d = a.getResources().getDisplayMetrics().density;
+        int[] t = pos(title);
+        ImageView logo = findLogo(root, t);
+        moveTo(title, (root.getWidth() - title.getWidth()) / 2, t[1]);
+        if (brand == null || brand.getContext() != a) {
+            brand = new TextView(a);
+            brand.setText("GGMP BY REXZZ");
+            brand.setTextSize(11);
+            brand.setTextColor(0xFFFFFFFF);
+            brand.setTypeface(Typeface.DEFAULT_BOLD);
+            brand.setShadowLayer(4, 0, 1, 0xFF000000);
+            a.addContentView(brand, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
+        }
+        brand.setVisibility(title.isShown() ? View.VISIBLE : View.GONE);
+        if (logo == null) return;
+        int[] l = pos(logo);
+        moveTo(brand, (int) (l[0] + logo.getWidth() + 8 * d),
+                l[1] + (logo.getHeight() - brand.getHeight()) / 2);
+        java.util.Collections.sort(status, new java.util.Comparator<View>() {
+            public int compare(View x, View y) { return pos(x)[0] - pos(y)[0]; }
+        });
+        int x = l[0];
+        for (View v : status) {
+            moveTo(v, x, (int) (l[1] + logo.getHeight() + 8 * d));
+            x += v.getWidth() + (int) (8 * d);
+        }
+    }
+
+    static int[] pos(View v) {
+        int[] p = new int[2];
+        v.getLocationInWindow(p);
+        return p;
+    }
+
+    static void moveTo(View v, int x, int y) {
+        int[] p = pos(v);
+        if (p[0] == x && p[1] == y) return;
+        for (ViewParent q = v.getParent(); q instanceof ViewGroup; q = q.getParent()) {
+            ((ViewGroup) q).setClipChildren(false);
+            ((ViewGroup) q).setClipToPadding(false);
+        }
+        v.setTranslationX(v.getTranslationX() + x - p[0]);
+        v.setTranslationY(v.getTranslationY() + y - p[1]);
+    }
+
+    // logo = gambar di pojok kiri atas
+    static ImageView findLogo(View v, int[] t) {
+        if (v instanceof ImageView && v.isShown() && v.getWidth() > 0 && v.getWidth() < v.getRootView().getWidth() / 8) {
+            int[] p = pos(v);
+            if (p[0] < v.getRootView().getWidth() / 8 && Math.abs(p[1] - t[1]) < v.getHeight()) return (ImageView) v;
+        }
+        if (v instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                ImageView r = findLogo(((ViewGroup) v).getChildAt(i), t);
+                if (r != null) return r;
+            }
+        return null;
+    }
+
+    // naik sampai ketemu kotak (latar) pembungkus teks
+    static View box(View v) {
+        while (v.getBackground() == null && v.getParent() instanceof View
+                && ((View) v.getParent()).getWidth() < v.getRootView().getWidth() / 2)
+            v = (View) v.getParent();
+        return v;
+    }
+
     static void scan(View v) {
+        if (v instanceof TextView && v.isShown()) {
+            String x = ((TextView) v).getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (x.contains("mouse rexzz")) title = box(v);
+            if (x.equals("terputus") || x.equals("terhubung") || x.equals("tidak terhubung")) status.add(box(v));
+        }
+        if (v instanceof TextView && ((TextView) v).getText().toString().replace("+", "").trim()
+                .equalsIgnoreCase("tambahkan game")) {
+            View b = v;
+            while (!b.hasOnClickListeners() && b.getParent() instanceof View) b = (View) b.getParent();
+            if (b.hasOnClickListeners()) addSource = b;
+        }
         Drawable bg = v.getBackground();
         if (bg != null && bg.getClass().getName().equals("radial.TabUi$Trapezoid"))
             {
