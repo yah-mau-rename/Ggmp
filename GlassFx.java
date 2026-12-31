@@ -91,7 +91,15 @@ public final class GlassFx {
                 View sel = null;
                 for (int i = 0; i < l.getChildCount(); i++) {
                     View c = l.getChildAt(i);
-                    if (c.getBackground() != null) { sel = c; c.setBackground(null); }
+                    Drawable b = c.getBackground();
+                    if (b == null) continue;
+                    // TabUi memberi latar ke SEMUA ikon; yang aktif hanya yang warnanya tidak transparan
+                    if (b instanceof android.graphics.drawable.GradientDrawable) {
+                        android.content.res.ColorStateList cs =
+                                ((android.graphics.drawable.GradientDrawable) b).getColor();
+                        if (cs != null && Color.alpha(cs.getDefaultColor()) > 0) sel = c;
+                    }
+                    c.setBackground(null);
                 }
                 if (sel != null && sel != fromTabUi && sel.getHeight() > 0) {
                     fromTabUi = sel;
