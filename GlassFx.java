@@ -40,40 +40,165 @@ public final class GlassFx {
     private static Glass buttonGlass;
 
     private static View addSource; // tombol asli "Tambahkan game"
-    private static TextView addProxy;
+    private static TextView addProxy, gfxProxy;
+    private static String game = "", iconFor = "";
+    private static android.graphics.drawable.Drawable icon;
 
-    // salinan kecil "Tambah Game" di kanan tombol Mulai; kliknya diteruskan ke tombol asli
-    static void sync(Activity a) {
-        if (addSource == null || buttonGlass == null) return;
+    static void sync(final Activity a) {
+        if (buttonGlass == null) return;
         View start = buttonGlass.host;
+        if (start.getHeight() == 0) return;
         if (addProxy == null || addProxy.getContext() != a) {
-            float d = a.getResources().getDisplayMetrics().density;
-            addProxy = new TextView(a);
-            addProxy.setText("+ Tambah Game");
-            addProxy.setTextColor(0xFF15507A);
-            addProxy.setTextSize(11);
-            addProxy.setTypeface(Typeface.DEFAULT_BOLD);
-            addProxy.setGravity(Gravity.CENTER);
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setColor(0xB3FFFFFF);
-            g.setStroke((int) d, 0xFFFFFFFF);
-            g.setCornerRadius(20 * d);
-            addProxy.setBackground(g);
+            addProxy = side(a, "+ Tambah", true);
+            gfxProxy = side(a, "Grafis", false);
             addProxy.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { addSource.performClick(); }
+                public void onClick(View v) { if (addSource != null) addSource.performClick(); }
             });
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    (int) (112 * d), (int) (32 * d), Gravity.BOTTOM | Gravity.LEFT);
-            lp.bottomMargin = (int) (6 * d);
-            a.addContentView(addProxy, lp);
+            gfxProxy.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { openGrafis(a); }
+            });
         }
-        addSource.setVisibility(View.INVISIBLE);
-        int[] s = new int[2], c = new int[2];
-        start.getLocationInWindow(s);
-        a.findViewById(android.R.id.content).getLocationInWindow(c);
-        float d = a.getResources().getDisplayMetrics().density;
-        addProxy.setTranslationX(s[0] - c[0] + start.getWidth() + 6 * d);
-        addProxy.setVisibility(start.isShown() ? View.VISIBLE : View.GONE);
+        if (addSource != null) addSource.setVisibility(View.INVISIBLE);
+        int[] st = pos(start), c = pos(a.findViewById(android.R.id.content));
+        int h = (int) (start.getHeight() * 0.75f), in = (int) (h * 0.9f), w = (int) (h * 3.6f);
+        place(addProxy, w, h, st[0] - c[0] + in - w);
+        place(gfxProxy, w, h, st[0] - c[0] + start.getWidth() - in);
+        int vis = start.isShown() ? View.VISIBLE : View.GONE;
+        addProxy.setVisibility(vis);
+        gfxProxy.setVisibility(vis);
+    }
+
+    static void place(View v, int w, int h, int x) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            v.setLayoutParams(lp);
+        }
+        v.setTranslationX(x);
+    }
+
+    static TextView side(Activity a, String text, final boolean left) {
+        final float d = a.getResources().getDisplayMetrics().density;
+        TextView t = new TextView(a);
+        t.setText(text);
+        t.setTextSize(11);
+        t.setTextColor(0xFF15507A);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        // sisi luar miring turun, sisi dalam sejajar dengan miring tombol Mulai
+        t.setBackground(new Drawable() {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            public void draw(Canvas c) {
+                float w = getBounds().width(), h = getBounds().height(), in = h * 0.9f;
+                Path q = new Path();
+                q.moveTo(left ? 0 : in, h);
+                q.lineTo(left ? in : 0, 0);
+                q.lineTo(left ? w : w - in, 0);
+                q.lineTo(left ? w - in : w, h);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xB3FFFFFF);
+                c.drawPath(q, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.5f * d);
+                p.setColor(0xFFFFFFFF);
+                c.drawPath(q, p);
+            }
+            public void setAlpha(int x) { p.setAlpha(x); }
+            public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
+            public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        });
+        a.addContentView(t, new FrameLayout.LayoutParams(1, 1, Gravity.BOTTOM | Gravity.LEFT));
+        return t;
+    }
+
+    // buka pengaturan (ikon terbawah di tab kanan) lalu gulir ke Texture Grafis
+    static void openGrafis(Activity a) {
+        final ViewGroup content = (ViewGroup) a.findViewById(android.R.id.content);
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View v = content.getChildAt(i);
+            if (v instanceof LinearLayout && isRail((LinearLayout) v)) {
+                LinearLayout l = (LinearLayout) v;
+                l.getChildAt(l.getChildCount() - 1).performClick();
+            }
+        }
+        content.postDelayed(new Runnable() {
+            public void run() {
+                View t = findText(content.getRootView(), "texture grafis");
+                if (t != null) t.requestRectangleOnScreen(new Rect(0, 0, t.getWidth(), content.getHeight() / 2), false);
+            }
+        }, 500);
+    }
+
+    static View findText(View v, String want) {
+        if (v instanceof TextView && v.isShown()
+                && ((TextView) v).getText().toString().trim().equalsIgnoreCase(want)) return v;
+        if (v instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                View r = findText(((ViewGroup) v).getChildAt(i), want);
+                if (r != null) return r;
+            }
+        return null;
+    }
+
+    // nama game di tengah layar = game yang sedang dipilih
+    static void rememberGame(TextView t) {
+        if (buttonGlass == null || !buttonGlass.host.isShown()) return;
+        int[] p = pos(t);
+        View r = t.getRootView();
+        if (Math.abs(p[0] + t.getWidth() / 2 - r.getWidth() / 2) < r.getWidth() / 10
+                && Math.abs(p[1] + t.getHeight() / 2 - r.getHeight() / 2) < r.getHeight() / 8)
+            game = t.getText().toString().trim();
+    }
+
+    static android.graphics.drawable.Drawable gameIcon(android.content.Context c) {
+        if (game.equals(iconFor)) return icon;
+        iconFor = game;
+        icon = null;
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (android.content.pm.ApplicationInfo i : pm.getInstalledApplications(0))
+            if (game.equalsIgnoreCase(pm.getApplicationLabel(i).toString().trim())) {
+                icon = pm.getApplicationIcon(i);
+                break;
+            }
+        return icon;
+    }
+
+    // caption "SMOOTH 0 · BLUR 0 · PIXEL 0": view di atasnya adalah kotak preview
+    static void grafisPanel(TextView caption) {
+        if (!(caption.getParent() instanceof ViewGroup)) return;
+        ViewGroup col = (ViewGroup) caption.getParent();
+        int i = col.indexOfChild(caption);
+        android.graphics.drawable.Drawable pic = gameIcon(caption.getContext());
+        if (i > 0 && pic != null) {
+            View box = col.getChildAt(i - 1);
+            if (box instanceof ImageView) {
+                if (((ImageView) box).getDrawable() != pic) ((ImageView) box).setImageDrawable(pic);
+            } else if (android.os.Build.VERSION.SDK_INT >= 23 && box.getForeground() != pic) {
+                box.setForeground(pic);
+            }
+        }
+        // pindahkan judul "TEXTURE GRAFIS BY REXZZ" ke atas preview dan seekbar
+        View row = col;
+        if (!(row.getParent() instanceof LinearLayout)) return;
+        LinearLayout section = (LinearLayout) row.getParent();
+        if (section.getOrientation() != LinearLayout.VERTICAL) {
+            row = section;
+            if (!(row.getParent() instanceof LinearLayout)) return;
+            section = (LinearLayout) row.getParent();
+        }
+        View head = findText(section, "texture grafis by rexzz");
+        if (head == null || head.getParent() != section) return;
+        final LinearLayout sec = section;
+        final View h = head, r = row;
+        if (sec.indexOfChild(h) > sec.indexOfChild(r))
+            sec.post(new Runnable() {
+                public void run() {
+                    if (h.getParent() != sec) return;
+                    sec.removeView(h);
+                    sec.addView(h, sec.indexOfChild(r));
+                }
+            });
     }
 
     private static View title;
@@ -153,6 +278,8 @@ public final class GlassFx {
     static void scan(View v) {
         if (v instanceof TextView && v.isShown()) {
             String x = ((TextView) v).getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            rememberGame((TextView) v);
+            if (x.startsWith("smooth ") && x.contains("pixel")) grafisPanel((TextView) v);
             if (x.contains("mouse rexzz")) title = box(v);
             if (x.equals("terputus") || x.equals("terhubung") || x.equals("tidak terhubung")) status.add(box(v));
         }
